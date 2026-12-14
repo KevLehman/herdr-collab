@@ -1,0 +1,27 @@
+{
+  "title": "Collab",
+  "version": "0.1.0",
+  "place": "none",
+  "overlay": {
+    "kind": "popup",
+    "at": "top",
+    "offset": 50,
+    "width": 540,
+    "height": 360
+  },
+  "palette": [
+    {
+      "title": "File conflicts",
+      "command": "mod.open",
+      "args": {
+        "name": "herdr-collab"
+      },
+      "group": "Collab"
+    },
+    {
+      "title": "Peer review",
+      "command": "herdr-collab.review",
+      "group": "Collab"
+    }
+  ]
+}
