@@ -36,6 +36,39 @@ class ContextTest < Minitest::Test
   def invoke(*args)
     @agent.stub(:hc,@core){@agent.call(args,@question)}
   end
+  def test_peers_only_lists_available_agents_in_this_checkout
+    git=File.join(@dir,'project')
+    other=File.join(@dir,'other','project')
+    [git,other].each{|path| FileUtils.mkdir_p(path); system('/usr/bin/git','init','-q',path) || raise}
+    @peer['foreground']['cwd']=git
+    @peer['name']='refund-policy'
+    file=File.join(@dir,'edits.jsonl')
+    File.write(file,JSON.generate(timestamp:Time.now.iso8601,type:'user',
+      toolUseResult:{type:'update',filePath:File.join(git,'refund.cjs')}))
+    File.write(File.join(git,'refund.cjs'),'')
+    @core=lambda do |action,addr=nil|
+      if action=='ls'
+        {'terminals'=>%w[t1 t2 t3 t4].map{|id|{'address'=>id,'state'=>'live','agent'=>'claude-code',
+          'cwd'=>id=='t3' ? other : git,'status'=>id=='t4' ? 'working' : 'idle'}}}
+      else
+        assert_equal ['get','t2'],[action,addr]
+        @peer
+      end
+    end
+    Dir.chdir(git) do
+      Edits.stub(:session_transcript,file) do
+        rows=invoke('peers','refund.cjs','missing.txt')
+        assert_equal ['t2'],rows.map{|r|r['address']}
+        assert_equal 'refund-policy',rows.first['name']
+        assert_equal ['refund.cjs'],rows.first['recent_edits']
+        refute_includes rows.to_json,@dir
+        assert_raises(Peer::Problem){invoke('peers','../edits.jsonl')}
+        @peer['status']['state']='working'
+        assert_empty invoke('peers')
+      end
+    end
+    assert_empty @sent
+  end
   def test_preview_and_one_approved_delivery
     assert_equal ['t2'],invoke('agents').map{|a|a['address']}
     p=invoke('preview','t2')
@@ -49,6 +82,25 @@ class ContextTest < Minitest::Test
     assert_includes @sent.first[1],@question
     refute_includes @sent.first[1],@dir
     assert_raises(Peer::Problem){invoke(*args)}
+    assert_equal 1,@sent.length
+  end
+  def test_claude_flushes_reply_after_core_reports_done
+    args=['ask','t2','--approved',invoke('preview','t2')['ticket']]
+    path=@dir+'/claude.jsonl'
+    File.write(path,"")
+    reads=0
+    transcript=lambda do |_terminal|
+      reads+=1
+      if reads==2
+        tag=@sent.first[1][/COLLAB-[a-f0-9]+/]
+        message={stop_reason:'end_turn',content:[{type:'text',text:"#{tag} Use defaults."}]}
+        File.open(path,'a'){|f| f.puts(JSON.generate(type:'assistant',message:message))}
+      end
+      path
+    end
+    result=Edits.stub(:session_transcript,transcript){invoke(*args)}
+    assert_equal 'answered',result['phase']
+    assert_equal 'Use defaults.',result['answer']
     assert_equal 1,@sent.length
   end
   def test_stale_or_changed_request

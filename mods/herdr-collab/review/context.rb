@@ -2,13 +2,47 @@ require_relative 'peer'
 
 # Direct questions use the same turn checks as reviews, with a separate approval.
 class AgentContext < Peer
+  def agents(source)
+    hc('ls').fetch('terminals').select do |t|
+      t['state']=='live' && APPS.key?(t['agent']) && ADDRESS.match?(t['address'].to_s) && t['address']!=source
+    end
+  end
+
+  def peers(source,files)
+    @cwd=Dir.pwd
+    root=git('rev-parse','--show-toplevel').chomp
+    paths=files.uniq.map do |file|
+      path=File.absolute_path(file)
+      raise Problem,'Choose files inside this checkout.' unless path.start_with?(root+'/')
+      [path,file]
+    end.to_h
+    agents(source).each_with_object([]) do |candidate,rows|
+      addr=candidate['address']
+      next unless %w[idle done].include?(candidate['status'])
+      next unless (File.realpath(candidate['cwd'].to_s)+'/').start_with?(root+'/')
+      t=hc('get',addr)
+      folder=File.realpath(t.dig('foreground','cwd').to_s)
+      next unless t['address']==addr && t['state']=='live' && t.dig('status','app')==candidate['agent']
+      next unless %w[idle done].include?(t.dig('status','state')) && (folder+'/').start_with?(root+'/')
+      next unless folder==root || git('-C',folder,'rev-parse','--show-toplevel').chomp==root
+      row={'address'=>addr,'agent'=>candidate['agent'],'name'=>t['name']}
+      file=Edits.session_transcript(t) unless paths.empty?
+      if file
+        edits=Edits.paths(file,folder,Time.now-Edits::WINDOW)
+        row['recent_edits']=edits.map{|path|paths[path]}.compact
+      end
+      rows << row
+    rescue Problem, SystemCallError
+      next
+    end
+  end
+
   def call(args,question)
     source=ENV['HC_TERMINAL_ID']
     raise Problem,'Run this from a local Herdr agent.' unless ADDRESS.match?(source.to_s)
+    return peers(source,args.drop(1)) if args.first=='peers'
     if args==['agents']
-      return hc('ls').fetch('terminals').select{|t|
-        t['state']=='live' && APPS.key?(t['agent']) && ADDRESS.match?(t['address'].to_s) && t['address']!=source
-      }.map{|t| t.slice('address','agent','status').merge('project'=>File.basename(t['cwd'].to_s))}
+      return agents(source).map{|t| t.slice('address','agent','status').merge('project'=>File.basename(t['cwd'].to_s))}
     end
     raise Problem,'Choose another local agent.' if source==@addr || args[1]!=@addr
     raise Problem,'Ask one question on one line, up to 400 characters.' unless single_line?(question,400)
@@ -50,8 +84,9 @@ end
 
 if __FILE__==$0
   begin
-    address=ARGV==['agents'] ? ENV['HC_TERMINAL_ID'] : ARGV[1]
-    question=ARGV==['agents'] ? nil : STDIN.read(1602).to_s.force_encoding('UTF-8').chomp
+    discovery=%w[agents peers].include?(ARGV.first)
+    address=discovery ? ENV['HC_TERMINAL_ID'] : ARGV[1]
+    question=discovery ? nil : STDIN.read(1602).to_s.force_encoding('UTF-8').chomp
     puts JSON.generate(AgentContext.new(address).call(ARGV,question))
   rescue StandardError => e
     puts JSON.generate(error:e.is_a?(Peer::Problem) ? e.message : 'Context unavailable. Check the agent before retrying.')

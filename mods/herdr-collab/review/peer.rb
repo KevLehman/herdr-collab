@@ -208,6 +208,16 @@ class Peer
   end
 
   def tagged_reply(id)
+    # Core can finish a turn before the CLI flushes its transcript. Never resend.
+    [0,0.05,0.1,0.2,0.4,0.8].each do |delay|
+      sleep(delay) if delay>0
+      answer=read_tagged_reply(id)
+      return answer if answer
+    end
+    nil
+  end
+
+  def read_tagged_reply(id)
     file=Edits.session_transcript(@terminal)
     return unless file
     tag="COLLAB-#{id} "
