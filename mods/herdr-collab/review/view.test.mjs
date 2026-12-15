@@ -42,6 +42,11 @@ const ui=vm.runInNewContext(read('./main.js')+';new PeerReview()',{
       assert.equal(args[5],'[0]');
       job={...info,id:'abc',phase:'running',at:Date.now()/1000};
     }
+    if(cmd==='ask'||cmd==='share'){
+      assert.equal(args[3],job.id);
+      if(cmd==='share')assert.equal(args[4],job.answer);
+      job={...job,id:cmd+'-task',phase:'running',at:Date.now()/1000};
+    }
     if(cmd==='approve'){assert.equal(args[3],job.id);job.phase='sent';}
     return {code:0,stdout:JSON.stringify(cmd==='preview'?info:job)};
   }
@@ -52,9 +57,10 @@ assert.equal(clicks.approve,undefined);
 clicks.start({},cx);await task;render();
 assert.equal(pending.t1h,'abc');
 assert.equal(clicks.approve,undefined);
-job={...job,phase:'ready',report:'Fix this'};
+job={...job,phase:'ready',report:[{file:'a',line:7,impact:'Crash on empty input',fix:'Guard the empty case'}]};
 timer(cx);await task;render();
 assert.deepEqual(commands,['preview','start']);
+for(const value of ['a:7','Crash on empty input','Guard the empty case'])assert.ok(labels.includes(value),value);
 const notes=[];
 const check=vm.runInNewContext(read('./notifications.js')+';reviewNotifications',{
   WorkspaceStatus:class {},shared:k=>k==='herdr-collab.pending'?pending:null,setShared:(_,v)=>pending=v,
@@ -69,6 +75,35 @@ clicks.approve({},cx);await task;render();
 assert.deepEqual(commands,['preview','start','approve']);
 assert.equal(clicks.approve,undefined);
 
+job={...info,phase:'question',id:'q1',question:{file:'a',question:'Is empty input valid?'}};
+ui.init({address:"t1h"},cx);await task;render();
+assert.ok(labels.includes(job.question.question),"Show the reviewer question");
+assert.ok(clicks.ask);
+assert.equal(clicks.approve,undefined);
+clicks.ask({},cx);await task;render();
+assert.equal(pending.t1h,'ask-task');
+assert.equal(clicks.ask,undefined);
+job={...job,phase:'answer',answer:'Empty input is valid.'};
+timer(cx);await task;render();
+await check();
+assert.match(notes.at(-1).title,/reply/);
+assert.ok(labels.includes(job.answer));
+assert.ok(clicks.share);
+assert.equal(clicks.ask,undefined);
+assert.equal(clicks.approve,undefined);
+clicks.share({},cx);await task;render();
+assert.equal(pending.t1h,'share-task');
+assert.equal(clicks.share,undefined);
+assert.deepEqual(commands.slice(-2),['ask','share']);
+job={...info,id:'fallback',phase:'answer',question:job.question,answer:null};
+ui.init({address:"t1h"},cx);await task;render();
+assert.equal(clicks.share,undefined);
+query='Manual context';render();assert.ok(clicks.share);
+job={...info,id:'prior',phase:'ready',report:'Prior unstructured review'};
+ui.init({address:"t1h"},cx);await task;render();
+assert.ok(labels.includes(job.report));
+assert.equal(clicks.approve,undefined,"Older reviews must be read-only");
+assert.ok(clicks.again);
 job=null;
 ui.init({address:"t1h"},cx); await task; render();
 clicks.changes({},cx);render();

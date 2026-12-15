@@ -25,11 +25,24 @@ Select **collab** in Herdr if this is your first mod. When you install another o
 - Open **Peer review** on a local Codex or Claude agent. **This session** preselects its recorded edits that still have Git changes, including new files. **All changes** shows the rest of the checkout. If no session edits match, choose files manually. **Last commit** reviews the most recent commit.
 - Filter by name or path. **Select matches** and **Clear matches** only affect the filtered rows. Refresh keeps your choices by path. The count includes checked files outside the filter.
 - Start the review to send the selected diff to the other provider. You can close the dialog while it runs. Reopen it on the same agent to inspect the result.
+- If the reviewer needs context, **Ask** sends one question to the original agent. Read its answer or paste a reply if needed. **Share & continue** sends the clarification and selected patch back for one more review. Each step can consume quota.
 - **Approve & request fixes** sends a request to the original agent. Dismiss discards the result. The mod never forwards findings automatically. Agent Desk adds right-click and details-panel access.
+
+[See the peer review diagram, exact prompts and example reply.](PEER-REVIEW.md)
+
+## Ask another agent
+
+Collab bundles the [herdr-collab skill](mods/herdr-collab/skills/herdr-collab/SKILL.md). When its sidebar first loads, Herdr offers setup for providers missing the skill. Click the notification or open **Set up agent skill** in the command palette. Choose **Install** for Codex, Claude Code or both. Start a new agent session and try “Ask the settings agent whether an empty file should use defaults.”
+
+Setup copies the skill into the selected provider’s user skills directory. It respects `CODEX_HOME` and `CLAUDE_CONFIG_DIR` when set to absolute paths. Existing copies and links stay untouched. Provider copies remain installed when you remove or upgrade the mod. To update a copy, move the old skill folder aside and run setup again.
+
+The skill lists candidates and previews one question. It asks for your approval in chat before delivery, unless you already authorized that specific exchange. The helper binds the preview to the sender, recipient, turn and question for ten minutes. Approval is a skill instruction. The helper checks a single-use ticket and an explicit flag, so a caller with shell access can still send directly.
+
+A direct question sends no diff. The receiving agent uses its existing context and is asked to omit sensitive data. Both agents may use provider quota. Collab returns only a matching tagged reply from the receiving agent’s transcript. If the answer is missing or delivery is uncertain, check that tab before asking again.
 
 ## Data and permissions
 
-The conflict scan reads local Core state and recent transcript edits. Peer review checks the matched session’s full local transcript for Codex patches and Claude file edits. Shell commands and unrecorded edits can be missed. If multiple agents touched a file, review includes the entire current diff for that file. **Starting a review sends the selected patch to the other provider through its CLI** and can consume quota. The reviewer receives the diff in a temporary directory. Check selected files for private data. Filename checks cannot identify every secret. Local job state includes file paths and the report.
+The conflict scan reads local Core state and recent transcript edits. Peer review checks the matched session’s full local transcript for Codex patches and Claude file edits. Shell commands and unrecorded edits can be missed. If multiple agents touched a file, review includes the entire current diff for that file. **Starting a review sends the selected patch to the other provider through its CLI** and can consume quota. The reviewer receives the diff in a temporary directory. Check selected files for private data. Filename checks cannot identify every secret. Local job state includes file paths, the report and any question and answer. Dismiss the review to clear that record.
 
 Approval is a separate action. It rechecks the agent, turn and selected diff, then sends a request through Core. The original agent keeps its normal permissions. An uncertain delivery is never retried automatically. Inspect the agent before starting another request.
 

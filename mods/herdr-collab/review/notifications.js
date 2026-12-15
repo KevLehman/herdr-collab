@@ -12,7 +12,7 @@ export async function reviewNotifications() {
     if(pending[addr]!==id || (job?.id===id && job.phase==='running' && Date.now()/1000-job.at<600))continue;
     delete pending[addr];
     setShared('herdr-collab.pending',pending);
-    const title=({ready:'Peer review ready for approval',clear:'Peer review found no issues',error:'Peer review failed'})[job?.phase];
+    const title=({question:'Peer reviewer needs context',answer:'Review the agent’s reply',ready:'Peer review ready for approval',clear:'Peer review found no issues',error:'Peer review failed'})[job?.phase];
     const agent=agents().find(a=>a.address===addr);
     if(!title || job.id!==id || !agent)continue;
     const task=!shared('names.hidden') && (agent.pane_name || shared('agent.taskNames')?.[agent.pane]);

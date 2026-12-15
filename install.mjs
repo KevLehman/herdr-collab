@@ -51,3 +51,4 @@ cpSync(fileURLToPath(new URL("./mods/" + name, import.meta.url)), target, {
 writeFileSync(output, JSON.stringify(layout, null, 2) + "\n", {flag:"wx"});
 console.log("Installed " + name + ". Select " + layoutName + " in Herdr or run");
 console.log("herdr-app do layout.switch --name " + layoutName);
+console.log("Optional agent questions · Open Set up agent skill in Herdr’s command palette to enable Codex or Claude Code.");

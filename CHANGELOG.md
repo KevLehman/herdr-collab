@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Collab bundles its agent skill. Use the first-run notification or **Set up agent skill** in Herdr to install it for Codex or Claude Code.
+- Reviewers can ask one question about a selected file. You decide whether to ask the original agent, share its reply and request fixes.
+- Peer review shows each finding with its location, impact and suggested fix. Invalid replies and findings outside the selection cannot be approved. Older reports remain readable.
+- A finished review waits for concurrent actions to finish before saving its result.
 - Peer review opens on the current session’s changed files. Search by path, select matching files or expand to the whole checkout.
 - Refresh keeps file choices. Common private filenames are disabled. Interrupted reviews offer a way back after ten minutes.
 - Conflicts reuses recent results, shows agent status and supports manual refresh.

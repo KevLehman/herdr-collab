@@ -17,6 +17,8 @@ export default class PeerReview {
     }
     this.input=InputState.new({placeholder:"Filter files by name or path"});
     this.input.on("change",(_,cx)=>cx.notify());
+    this.reply=InputState.new({placeholder:"Paste a one-line reply from the agent"});
+    this.reply.on("change",(_,cx)=>cx.notify());
     this.preview("changes",cx,true);
     cx.timer.every(1000,cx=>{
       if(!this.busy && !this.polling && this.job?.phase==="running") this.poll(cx);
@@ -28,7 +30,10 @@ export default class PeerReview {
     if(!contents) return null;
     const job=JSON.parse(contents);
     if(!job || job.phase==="dismissed") return null;
-    if(!job.id || !Array.isArray(job.paths) || !["running","ready","clear","sent","uncertain","error"].includes(job.phase)) throw Error();
+    if(!job.id || !Array.isArray(job.paths) || !["running","question","answer","ready","clear","sent","uncertain","error"].includes(job.phase)) throw Error();
+    if(job.phase==="ready" && !Array.isArray(job.report)) {
+      return {...job,phase:"error",error:"Start a new review to request fixes for this older report."};
+    }
     if(expired(job)) return {...job,phase:"error",error:"Review timed out. Check for a late result before starting another."};
     return job;
   }
@@ -65,6 +70,12 @@ export default class PeerReview {
         }
         this.busy=null; cx.notify();
       }
+    });
+  }
+  run(action,args,cx) {
+    this.call(action,args,cx,job=>{
+      this.job=job;
+      if(job.phase==="running")setShared("herdr-collab.pending",{...shared("herdr-collab.pending"),[this.address]:job.id});
     });
   }
   showSession(only,cx) {
@@ -164,16 +175,17 @@ export default class PeerReview {
       .child(actions().child(text(n+" of "+count(items.length)+" selected",t.foreground,12).font_medium())
         .when(Boolean(query),el=>el.child(text(visible.length+" shown",t.muted,12)))
         .child(div().flex_1()).child(this.button("start",this.busy==="start"?"Starting…":"Review with "+p.provider,cx=>{
-          this.call("start",[p.scope,p.key,JSON.stringify([...this.selected])],cx,j=>{
-            this.job=j;
-            if(j.phase==="running")setShared("herdr-collab.pending",{...shared("herdr-collab.pending"),[this.address]:j.id});
-          });
+          this.run("start",[p.scope,p.key,JSON.stringify([...this.selected])],cx);
         },true,!canStart || !n)));
   }
   result(t) {
     const j=this.job, phase=j.phase;
+    const asking=phase==="running" && j.question && !j.answer;
+    const reply=phase==="answer" && (j.answer || this.reply.value().trim());
     const [title,detail,color]={
-      running:["Review in progress","You can close this window. Reopen Peer review on the same agent to see the result.",t.working],
+      question:[j.provider+" needs context","Ask the original agent to answer from this session. You choose whether to share the reply.",t.blocked],
+      answer:["Review the answer",j.answer?"Continue sends the question, answer and selected patch to "+j.provider+".":"Couldn’t match a reply. Check "+this.address+" and paste only what you want to share with "+j.provider+".",t.accent],
+      running:[asking?"Waiting for "+this.address:"Review in progress","You can close this window. Reopen Peer review on the same agent to see the result.",t.working],
       ready:["Findings to review","",t.blocked],
       clear:["No findings","The reviewer found no issues in the selected changes.",t.done],
       sent:["Fixes requested","Check the original agent for updates.",t.done],
@@ -186,14 +198,29 @@ export default class PeerReview {
         .child(text((j.scope==="commit"?"Commit "+j.head:"Uncommitted")+" · "+count(j.paths.length),t.muted,12)))
       .child(v_flex().id("report").flex_1().min_h(0).rounded(9).bg(t.surface).p(12).overflow_y_scrollbar().gap(8)
         .when(Boolean(detail),el=>el.child(text(detail,t.muted).whitespace_normal().flex_none()))
-        .when(Boolean(j.report && phase!=="clear"),el=>el.child(text(j.report,t.foreground).whitespace_normal().flex_none()))
+        .when(Boolean(j.question),el=>el
+          .child(text(j.question.file,t.accent,12).font_medium().whitespace_normal().flex_none())
+          .child(text(j.question.question,t.foreground).font_semibold().whitespace_normal().flex_none()))
+        .when(Boolean(j.answer),el=>el.child(text(j.answer,t.foreground).whitespace_normal().flex_none()))
+        .when(phase==="answer" && !j.answer,el=>el.child(Input.new(this.reply).h(32).px(8).rounded(6).bg(t.background).text_size(12).text_color(t.foreground)))
+        .when(Array.isArray(j.report),el=>el.children(j.report.map(f=>v_flex().flex_none().gap(4).pb(8)
+          .child(text(f.file+":"+f.line,t.accent).font_semibold().whitespace_normal())
+          .child(text(f.impact,t.foreground).whitespace_normal())
+          .child(text("Suggested fix",t.muted,11).font_medium())
+          .child(text(f.fix,t.foreground).whitespace_normal()))))
+        .when(typeof j.report==="string" && phase!=="clear",el=>el.child(text(j.report,t.foreground).whitespace_normal().flex_none()))
         .child(div().h(1).bg(t.border).flex_none())
         .children(j.paths.map(path=>text(path,t.muted,12).truncate().tooltip(path).flex_none())))
       .when(phase==="ready",el=>el.child(text("Ask "+this.address+" to verify and fix valid findings. No commit, push or PR approval.",t.muted,12)))
       .child(actions()
         .child(this.button("dismiss",phase==="running"?"Discard result":"Dismiss",cx=>this.call("dismiss",[j.id],cx,()=>this.exit())))
         .child(div().flex_1())
-        .when(phase!=="running",el=>el.child(this.button("again","New review",cx=>this.preview("changes",cx),phase!=="ready")))
+        .when(phase==="question",el=>el.child(this.button("ask","Ask "+this.address,cx=>{
+          this.reply.set_value("");
+          this.run("ask",[j.id],cx);
+        },true)))
+        .when(phase==="answer",el=>el.child(this.button("share","Share & continue",cx=>this.run("share",[j.id,reply],cx),true,!reply || reply.length>1000)))
+        .when(!["running","question","answer"].includes(phase),el=>el.child(this.button("again","New review",cx=>this.preview("changes",cx),phase!=="ready")))
         .when(phase==="ready",el=>el.child(this.button("approve",this.busy==="approve"?"Sending…":"Approve & request fixes",cx=>{
           this.call("approve",[j.id],cx,data=>{this.job=data;});
         },true))));

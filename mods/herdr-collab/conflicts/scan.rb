@@ -34,7 +34,7 @@ module Edits
     state.fetch('terminals').values
   end
 
-  def session_files(t, root, changes)
+  def session_transcript(t)
     # hc get omits Codex resume records. Never infer a session from the checkout.
     file=transcript(t)
     unless file || t.dig('status','app')=='claude-code'
@@ -45,6 +45,13 @@ module Edits
       end
       file=transcript(live) if live
     end
+    file
+  rescue SystemCallError, JSON::ParserError, KeyError, TypeError, ArgumentError, NoMethodError
+    nil
+  end
+
+  def session_files(t, root, changes)
+    file=session_transcript(t)
     return unless file
     edited=paths(file,t.dig('foreground','cwd')).to_h{|path|[path,true]}
     changes.each_index.select{|i|edited[File.join(root,changes[i])]}

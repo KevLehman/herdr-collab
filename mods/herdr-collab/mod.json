@@ -22,6 +22,12 @@
       "title": "Peer review",
       "command": "herdr-collab.review",
       "group": "Collab"
+    },
+    {
+      "title": "Set up agent skill",
+      "command": "herdr-collab.skills",
+      "group": "Collab",
+      "words": "codex claude install ask context"
     }
   ]
 }
