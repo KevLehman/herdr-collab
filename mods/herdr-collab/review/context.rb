@@ -1,4 +1,4 @@
-require_relative 'peer'
+require_relative 'approvals'
 
 # Direct questions use the same turn checks as reviews, with a separate approval.
 class AgentContext < Peer
@@ -37,6 +37,43 @@ class AgentContext < Peer
     end
   end
 
+  def sender(source)
+    s=hc('get',source)
+    pid=s.dig('foreground','pid')
+    unless s['state']=='live' && s['address']==source && APPS.key?(s.dig('status','app')) &&
+        pid.is_a?(Integer) && s['turn'].is_a?(Integer)
+      raise Problem,'Cannot identify the asking agent.'
+    end
+    {'source'=>source,'pid'=>pid,'created'=>s['created_ms'],'sourceTurn'=>s['turn']}
+  end
+
+  def wait_for_approval(source,t,question,expires)
+    queue=Approvals.new(File.dirname(@file))
+    origin=sender(source)
+    row=origin.merge('id'=>SecureRandom.hex(12),'address'=>@addr,'agent'=>@terminal.dig('status','app'),
+      'project'=>@cwd,'expires'=>expires,'question'=>question)
+    queue.add(row)
+    begin
+      while Time.now.to_i<expires
+        sleep(0.5)
+        saved=queue.current.find{|r|r['id']==row['id']}
+        break unless saved && saved.reject{|k,_|k=='decision'}==row && Time.now.to_i<expires
+        next unless saved['decision']
+        return 'declined' if saved['decision']=='decline'
+        break unless saved['decision']=='approve'
+        fresh=target
+        unless sender(source)==origin && fresh['owner']==t['owner'] && fresh['turn']==t['turn'] &&
+            %w[idle done].include?(fresh['state'])
+          raise Problem,'Agent changed while waiting. Nothing sent.'
+        end
+        return 'approved'
+      end
+      'expired'
+    ensure
+      queue.update{|rows|rows.delete_if{|r|r['id']==row['id']}}
+    end
+  end
+
   def call(args,question)
     source=ENV['HC_TERMINAL_ID']
     raise Problem,'Run this from a local Herdr agent.' unless ADDRESS.match?(source.to_s)
@@ -59,16 +96,24 @@ class AgentContext < Peer
       return {'address'=>@addr,'agent'=>@terminal.dig('status','app'),'project'=>@cwd,
         'question'=>question,'ticket'=>ticket}
     end
-    ticket=args[3]
-    unless args==['ask',@addr,'--approved',ticket] && /\A[a-f0-9]{24}\z/.match?(ticket.to_s)
+    queued=args.first=='queue'
+    ticket=args[queued ? 2 : 3]
+    expected=queued ? ['queue',@addr,ticket] : ['ask',@addr,'--approved',ticket]
+    unless args==expected && /\A[a-f0-9]{24}\z/.match?(ticket.to_s)
       raise Problem,'Preview the question and obtain approval first.'
     end
-    locked do
+    expires=locked do
       unless File.file?(path) && Time.now-File.mtime(path)<600 &&
           File.read(path)==Digest::SHA256.hexdigest(ticket+signature)
         raise Problem,'Question, agent or approval changed or expired. Do not retry a possible delivery.'
       end
+      deadline=File.mtime(path).to_i+600
       File.unlink(path)
+      deadline
+    end
+    if queued
+      phase=wait_for_approval(source,t,question,expires)
+      return {'phase'=>phase} unless phase=='approved'
     end
     id=SecureRandom.hex(12)
     failure=deliver_question({'turn'=>t['turn'],'id'=>id,'question'=>{'question'=>question}})

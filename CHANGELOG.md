@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review agent questions in **Question approvals** or directly under the requesting agent in Agent Desk. A decision applies once, to one preview.
+
 - Collab bundles its agent skill. Use the first-run notification or **Set up agent skill** in Herdr to install it for Codex or Claude Code.
 - Reviewers can ask one question about a selected file. You decide whether to ask the original agent, share its reply and request fixes.
 - Peer review shows each finding with its location, impact and suggested fix. Invalid replies and findings outside the selection cannot be approved. Older reports remain readable.

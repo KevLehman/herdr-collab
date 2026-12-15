@@ -38,7 +38,9 @@ Setup copies the skill into the selected provider’s user skills directory. It 
 
 While coding, an agent can propose asking a peer when the checkout leaves a decision unresolved or an assumption could break another agent’s work. It looks for available agents in the same Git checkout and can match recent edits to the files in question. Only matching filenames from the last 15 minutes are returned. Missing edit records are inconclusive. Routine changes with clear local evidence should proceed without a lookup.
 
-The agent explains why the peer is relevant and previews one question. It asks for your approval in chat before delivery, unless you already authorized that specific exchange. The helper binds the preview to the sender, recipient, turn and question for ten minutes. Approval is a skill instruction. The helper checks a single-use ticket and an explicit flag, so a caller with shell access can still send directly.
+Open **Question approvals** in the command palette or **Review question** under the requesting agent in Agent Desk. Inspect the recipient and question, then choose **Approve & send** or **Decline**. The waiting caller checks both agents and their turns before sending. If the caller exits, approval cannot send anything. A preview expires after ten minutes. The queue stores pending text in a local, owner-only file under the mod’s data folder. Requests are removed when the caller finishes waiting. Interrupted entries expire and are pruned on the next write.
+
+The skill still accepts prior chat approval for the exact recipient and question. The queue coordinates local clients. A process with shell access can use Core or write a decision directly.
 
 A direct question sends no diff. The receiving agent uses its existing context and is asked to omit sensitive data. Both agents may use provider quota. Collab returns only a matching tagged reply from the receiving agent’s transcript. If the answer is missing or delivery is uncertain, check that tab before asking again.
 

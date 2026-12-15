@@ -24,6 +24,12 @@
       "group": "Collab"
     },
     {
+      "title": "Question approvals",
+      "command": "herdr-collab.approvals",
+      "group": "Collab",
+      "words": "agent lsp ask queue pending"
+    },
+    {
       "title": "Set up agent skill",
       "command": "herdr-collab.skills",
       "group": "Collab",

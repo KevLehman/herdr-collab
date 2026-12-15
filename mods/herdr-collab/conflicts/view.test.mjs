@@ -22,7 +22,7 @@ const cx={timer:{every(){}},spawn:fn=>{task=fn(cx)},notify(){}};
 const files={"/repo/index.js":["t1x","t9"]};
 let result = {files,missing:[]};
 const view=vm.runInNewContext(source+";new Conflicts()",{
-  checking:()=>false,View:class {},div:element,h_flex:element,v_flex:element,theme:()=>({}),props:()=>p,
+  checking:()=>false,View:class {},div:element,svg:element,h_flex:element,v_flex:element,theme:()=>({}),props:()=>p,
   appHome:()=>"/demo",agents:()=>[{address:"t1x",title:"Task"},{address:"t9"}],
   exec:async()=>{scans++;return {code:0,stdout:JSON.stringify(result)}},
   notify:n=>notes.push(n),shared:()=>hidden,closeOverlay:id=>actions.push(id),

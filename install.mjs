@@ -36,10 +36,9 @@ if (has(desk)) {
 }
 if (has(sessions)) above.push(block(sessions, "button", 36));
 if (has(collab)) buttons.push(block(collab, "conflicts", 0, {button:true}));
-if (has(sessions)) buttons.push(block(sessions, "history", 0, {button:true}));
 if (has(desk)) buttons.push(block(desk, "usage", 0, {button:true}));
 if (has(collab) && !has(desk)) buttons.push(block(collab, "reviewButton", 0));
-above.push({id:"agent-tools", type:"row", size:{px:30}, children:buttons});
+if (buttons.length) above.push({id:"agent-tools", type:"row", size:{px:30}, children:buttons});
 sidebar.size = {px: 328};
 sidebar.children.splice(sidebar.children.indexOf(lists), 1, ...above, lists, ...below);
 

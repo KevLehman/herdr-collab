@@ -37,7 +37,15 @@ QUESTION
 
 Check the project returned by preview. Explain the gap and why this peer is relevant. Show the user the recipient, provider and exact question. Obtain explicit approval for this exchange unless the user already authorized this exact recipient and question. A ticket is only a preview. If the recipient or text changes, preview again and confirm the changed exchange.
 
-After approval, repeat the exact question with the returned 24-character hexadecimal ticket. Use only the validated terminal ID and ticket as command arguments.
+By default, tell the user to review the question under the asking agent in Herdr or in the **Question approvals** command. Immediately queue the exact preview for their decision using the returned 24-character hexadecimal ticket. Only use the validated terminal ID and ticket as command arguments. Let the command wait for approval and the reply, allowing up to 14 minutes. It sends only on approval and returns the answer to this same caller.
+
+```sh
+/usr/bin/ruby "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/herdr-collab/review/context.rb" queue t2 TICKET <<'QUESTION'
+Should an empty settings file use defaults on first launch?
+QUESTION
+```
+
+A declined, expired or interrupted request ends the exchange. Never use a second delivery path for a queued question. If the user already explicitly approved the exact exchange in chat before queuing, use this command instead.
 
 ```sh
 /usr/bin/ruby "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/herdr-collab/review/context.rb" ask t2 --approved TICKET <<'QUESTION'

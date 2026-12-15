@@ -1,5 +1,5 @@
 import { reviewNotifications } from "../review/notifications.js";
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, notify, props, run, shared, theme } from "herdr";
 
@@ -53,8 +53,9 @@ export default class Conflicts {
     const hint = failed ? "Couldn’t refresh edits. Results may be stale."
       : missing.length ? "Some edit data is unavailable. Open Conflicts for details."
       : "Files recently edited by multiple agents";
-    if (p?.button) return h_flex().id("conflicts").size_full().gap(4).items_center().justify_center()
+    if (p?.button) return h_flex().id("conflicts").size_full().gap(5).items_center().justify_center()
       .rounded(6).cursor_pointer().hover(s=>s.bg(t.hover)).tooltip(hint)
+      .child(svg("mods/workspace-chrome/git-compare.svg").size(13).flex_none().text_color(t.muted))
       .on_click(()=>run(open.name,open.args))
       .child(div().truncate().text_size(12).text_color(files.length || failed ? t.blocked : t.muted).child("Conflicts"))
       .when(files.length > 0,el=>el.child(div().flex_none().text_size(12).font_semibold().text_color(t.blocked).child(String(files.length))));
