@@ -1,4 +1,5 @@
 require 'minitest/autorun'
+require "time"
 require_relative 'peer'
 
 class DemoPeer < Peer
@@ -116,6 +117,13 @@ class PeerTest < Minitest::Test
     write('.env','demo')
     assert_raises(Peer::Problem){run_review('changes',['.env'])}
   end
+  def test_preview_marks_private_paths_before_start
+    write(".env.local","sample")
+    write("example.key","sample")
+    p=@p.preview("changes")
+    assert_equal [".env.local","example.key"],p.fetch("blocked").map{|i|p["paths"][i]}
+    assert_raises(Peer::Problem){@p.start("changes",p["key"],p["blocked"])}
+  end
   def test_delivery_failure_cannot_resend
     j=run_review
     @p.fail_send=true
@@ -123,5 +131,40 @@ class PeerTest < Minitest::Test
     assert_equal 'uncertain',@p.current['phase']
     assert_raises(Peer::Problem){@p.approve(j['id'])}
     assert_equal 1,@p.calls.count{|args|args.first=='send'}
+  end
+
+  def test_prefill_matches_only_this_live_session_across_its_whole_history
+    old=ENV['HOME']
+    ENV['HOME']=@dir+'/.git/home'
+    id='01234567-0000-0000-0000-000000000000'
+    core=File.expand_path('~/.local/state/herdr-core/default/terminals.json')
+    file=File.expand_path("~/.codex/sessions/2026/12/13/test-#{id}.jsonl")
+    claude=File.expand_path("~/.claude/projects/demo/#{id}.jsonl")
+    meta=File.expand_path('~/.claude/sessions/16.json')
+    [core,file,claude,meta].each{|f| FileUtils.mkdir_p(File.dirname(f))}
+    t=@p.hc('get')
+    record={'owner'=>{'pid'=>16},'argv'=>['codex','resume',id]}
+    t['resume']={'words'=>{'one'=>{'record'=>record}}}
+    File.write(core,JSON.generate(terminals:{one:t}))
+    old_stamp=(Time.now-7200).iso8601
+    File.write(file,JSON.generate(timestamp:old_stamp,payload:{type:'patch_apply_end',success:true,
+      changes:{'a.txt'=>{},'brand new.txt'=>{},'gone.txt'=>{}}})+"\n")
+    File.open(file,'a'){|f| f.puts(JSON.generate(message:'x'*(4*1024*1024)))}
+    selected=lambda do
+      p=@p.preview('changes')
+      p.fetch('session')&.map{|i|p['paths'][i]}
+    end
+    assert_equal ['a.txt','brand new.txt'],selected.call
+    @p.pid=17
+    assert_nil selected.call
+    @p.pid=16
+    @p.up='claude-code'
+    File.write(meta,JSON.generate(pid:16,sessionId:id))
+    File.write(claude,JSON.generate(timestamp:old_stamp,type:'user',toolUseResult:{filePath:File.join(@dir,'b.txt'),structuredPatch:[]}))
+    assert_equal ['b.txt'],selected.call
+    write('b.txt','other')
+    assert_empty selected.call
+  ensure
+    ENV['HOME']=old
   end
 end

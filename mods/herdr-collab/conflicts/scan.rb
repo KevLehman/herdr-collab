@@ -29,21 +29,45 @@ module Edits
     nil
   end
 
-  def paths(file, folder, cutoff)
-    return [] if File.mtime(file) < cutoff
+  def terminals
+    state=JSON.parse(File.read(File.expand_path('~/.local/state/herdr-core/default/terminals.json')))
+    state.fetch('terminals').values
+  end
+
+  def session_files(t, root, changes)
+    # hc get omits Codex resume records. Never infer a session from the checkout.
+    file=transcript(t)
+    unless file || t.dig('status','app')=='claude-code'
+      live=terminals.detect do |candidate|
+        candidate['address']==t['address'] && candidate['state']=='live' &&
+          candidate.dig('foreground','pid')==t.dig('foreground','pid') &&
+          candidate.dig('status','app')=='codex' && candidate['created_ms']==t['created_ms']
+      end
+      file=transcript(live) if live
+    end
+    return unless file
+    edited=paths(file,t.dig('foreground','cwd')).to_h{|path|[path,true]}
+    changes.each_index.select{|i|edited[File.join(root,changes[i])]}
+  rescue SystemCallError, JSON::ParserError, KeyError, TypeError, ArgumentError, NoMethodError
+    nil
+  end
+
+  def paths(file, folder, cutoff=nil)
+    return [] if cutoff && File.mtime(file) < cutoff
     files = []
     pending = {}
     File.open(file) do |f|
       # Bound work on long conversations. Skip any partial first record.
-      if f.size > 4*1024*1024
+      if cutoff && f.size > 4*1024*1024
         f.seek(-4*1024*1024, IO::SEEK_END)
         f.gets
       end
       f.each_line do |line|
-        next unless line.match?(/toolUseResult|patch_apply_end|apply_patch|custom_tool_call_output/)
+        next unless line.include?('patch_apply_end') || line.include?('apply_patch') ||
+          (line.include?('toolUseResult') && line.include?('filePath')) ||
+          (!pending.empty? && line.include?('custom_tool_call_output'))
         j = JSON.parse(line)
-        at = Time.iso8601(j.fetch('timestamp','').to_s)
-        next if at < cutoff
+        next if cutoff && Time.iso8601(j.fetch('timestamp','').to_s) < cutoff
         d = j['payload'] || {}
         names = []
         if j['type'] == 'user'
@@ -64,7 +88,7 @@ module Edits
           next unless name.is_a?(String) && !name.empty? && !name.match?(/[[:cntrl:]]/)
           path = File.absolute_path(name,j['cwd'] || folder)
           if File.exist?(path)
-            next if File.mtime(path) < cutoff
+            next if cutoff && File.mtime(path) < cutoff
             path = File.realpath(path)
           end
           files << path
@@ -97,6 +121,5 @@ module Edits
 end
 
 if __FILE__ == $0
-  state = JSON.parse(File.read(File.expand_path('~/.local/state/herdr-core/default/terminals.json')))
-  puts JSON.generate(Edits.scan(state.fetch('terminals').values))
+  puts JSON.generate(Edits.scan(Edits.terminals))
 end

@@ -18,7 +18,7 @@ Register herdr-collab once. The conflicts part with button=true owns scanning an
 
 ## Watch out
 
-Use a 15-minute window and scan at most the last 4 MiB of each transcript. Missing data is not proof that the checkout is clear. Reject excessive lists, links, common secret files, binary data and patches above 120,000 bytes. Start with tracked files selected. Verify the original agent, turn, checkout and diff fingerprint before delivery. Never retry an uncertain send automatically.
+For conflicts, use a 15-minute window and scan at most the last 4 MiB of each transcript. Missing data is not proof that the checkout is clear. Reject excessive lists, links, common secret files, binary data and patches above 120,000 bytes. For peer review, match the live process to its session and preselect recorded edits across the full transcript that still have Git changes. Leave other files unchecked. Exclude private filenames from bulk selection. Verify the original agent, turn, checkout and diff fingerprint before delivery. Never retry an uncertain send automatically.
 
 ## Done when
 

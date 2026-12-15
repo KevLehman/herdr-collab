@@ -17,14 +17,14 @@ function element() {
   }});
   return el;
 }
-let task, hidden=false, p={button:true};
-const cx={spawn:fn=>{task=fn(cx)},notify(){}};
+let scans=0, task, hidden=false, p={button:true};
+const cx={timer:{every(){}},spawn:fn=>{task=fn(cx)},notify(){}};
 const files={"/repo/index.js":["t1x","t9"]};
 let result = {files,missing:[]};
 const view=vm.runInNewContext(source+";new Conflicts()",{
-  View:class {},div:element,h_flex:element,v_flex:element,theme:()=>({}),props:()=>p,
+  checking:()=>false,View:class {},div:element,h_flex:element,v_flex:element,theme:()=>({}),props:()=>p,
   appHome:()=>"/demo",agents:()=>[{address:"t1x",title:"Task"},{address:"t9"}],
-  exec:async()=>({code:0,stdout:JSON.stringify(result)}),
+  exec:async()=>{scans++;return {code:0,stdout:JSON.stringify(result)}},
   notify:n=>notes.push(n),shared:()=>hidden,closeOverlay:id=>actions.push(id),
   run:(name,args)=>actions.push([name,args.terminal])
 });
@@ -48,3 +48,13 @@ assert.deepEqual(labels,["Conflicts"]);
 assert.match(tips.at(-1),/unavailable/i);
 p={overlay:"popup"}; view.render();
 assert.ok(labels.includes("No edit data for t9"));
+
+const before=scans;
+view.init(p,cx);await task;
+assert.equal(scans,before,"Opening a fresh popup should reuse the sidebar scan");
+view.render();
+clicks.refresh({},cx);await task;
+assert.equal(scans,before+1);
+result={files:{},missing:[]};view.scan(cx);await task;
+labels.length=0;view.render();
+assert.match(labels.join(" "),/no overlapping edits/i);

@@ -4,6 +4,7 @@ require 'digest'
 require 'securerandom'
 require 'tmpdir'
 require 'fileutils'
+require_relative '../conflicts/scan'
 
 class Peer
   class Problem < StandardError; end
@@ -33,6 +34,7 @@ class Peer
       File.basename(f.dig('argv',0).to_s)==(app=='codex' ? 'codex' : 'claude') && File.directory?(f['cwd'].to_s)
       raise Problem,'Select a running local Codex or Claude agent.'
     end
+    @terminal=t
     @cwd=f['cwd']
     id=Digest::SHA256.hexdigest([@addr,app,t['created_ms'],f['pid'],@cwd].to_json)
     {'owner'=>id,'pid'=>f['pid'],'provider'=>APPS[app],'turn'=>t['turn'],'state'=>t.dig('status','state')}
@@ -45,7 +47,7 @@ class Peer
     out.force_encoding('UTF-8')
   end
 
-  def preview(scope)
+  def preview(scope, prefill:true)
     t=target
     @root=git('rev-parse','--show-toplevel').chomp
     head=git('rev-parse','--verify','HEAD').strip
@@ -60,19 +62,21 @@ class Peer
     raise Problem,'Too many files. Narrow your changes or review the last commit.' if files.size+extra.size>500
     paths=files+extra
     raise Problem,'Unsupported file name.' if paths.any?{|p| !p.valid_encoding? || p.match?(/[[:cntrl:]]/)}
+    t['session']=Edits.session_files(@terminal,@root,paths) if prefill && scope=='changes' && !paths.empty?
+    blocked=paths.each_index.select{|i|File.basename(paths[i]).match?(/\A(?:\.env(?:\..*)?|\.npmrc|\.netrc|.*\.(?:pem|p12|key))\z/i)}
     key=Digest::SHA256.hexdigest([t['owner'],t['turn'],head,scope,paths,files.size].to_json)
-    t.merge('key'=>key,'project'=>File.basename(@root),'head'=>head[0,8],'scope'=>scope,'paths'=>paths,'tracked'=>files.size)
+    t.merge('key'=>key,'project'=>File.basename(@root),'head'=>head[0,8],'scope'=>scope,'paths'=>paths,'tracked'=>files.size,'blocked'=>blocked)
   end
 
   def snapshot(scope,key,indices)
-    p=preview(scope)
+    p=preview(scope,prefill:false)
     raise Problem,'Wait for the original agent to finish or answer its question first.' unless %w[idle done].include?(p['state'])
     raise Problem,'The agent or file list changed. Refresh and choose again.' unless key==p['key']
     raise Problem,'Select files to review.' unless indices.is_a?(Array) && !indices.empty? &&
       indices.all?{|n| n.is_a?(Integer) && n.between?(0,p['paths'].size-1)}
     tracked,extra=indices.uniq.partition{|i|i<p['tracked']}
     names=indices.uniq.map{|i|p['paths'][i]}
-    if names.any?{|path|File.basename(path).match?(/\A(?:\.env(?:\..*)?|\.npmrc|\.netrc|.*\.(?:pem|p12|key))\z/i)}
+    unless (indices & p['blocked']).empty?
       raise Problem,'Deselect private configuration and key files.'
     end
     diff=tracked.empty? ? +'' : git(*@base,'-p','--',*tracked.map{|i|p['paths'][i]})
